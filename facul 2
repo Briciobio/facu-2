@@ -1,0 +1,217 @@
+# =========================================================
+# AGENTE DE IA PARA BIBLIOTECAS DIGITAIS
+# Sistema de recomendação acadêmica
+# =========================================================
+
+# INSTALAR:
+# pip install flask pandas scikit-learn sentence-transformers
+
+from flask import Flask, request, jsonify
+import pandas as pd
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
+from sentence_transformers import SentenceTransformer
+
+# =========================================================
+# INICIANDO APP
+# =========================================================
+
+app = Flask(__name__)
+
+# =========================================================
+# BASE DE CONTEÚDOS
+# =========================================================
+
+# Exemplo de base manual
+dados = pd.DataFrame([
+    {
+        "titulo": "Inteligência Artificial Aplicada",
+        "autor": "João Silva",
+        "categoria": "Tecnologia",
+        "tipo": "Livro",
+        "resumo": "Introdução à inteligência artificial e machine learning."
+    },
+    {
+        "titulo": "Machine Learning na Saúde",
+        "autor": "Maria Souza",
+        "categoria": "Saúde",
+        "tipo": "Artigo",
+        "resumo": "Aplicações de machine learning em diagnósticos médicos."
+    },
+    {
+        "titulo": "Banco de Dados Modernos",
+        "autor": "Carlos Lima",
+        "categoria": "Tecnologia",
+        "tipo": "Livro",
+        "resumo": "Modelagem de dados e bancos relacionais."
+    },
+    {
+        "titulo": "Sustentabilidade Empresarial",
+        "autor": "Fernanda Alves",
+        "categoria": "Administração",
+        "tipo": "TCC",
+        "resumo": "Impactos ambientais nas organizações modernas."
+    }
+])
+
+# =========================================================
+# PREPARAÇÃO DOS DADOS
+# =========================================================
+
+# Junta informações importantes
+dados["texto"] = (
+    dados["titulo"] + " " +
+    dados["autor"] + " " +
+    dados["categoria"] + " " +
+    dados["resumo"]
+)
+
+# =========================================================
+# IA 1 — TF-IDF
+# =========================================================
+
+vectorizer = TfidfVectorizer()
+
+matriz_tfidf = vectorizer.fit_transform(dados["texto"])
+
+# =========================================================
+# IA 2 — EMBEDDINGS SEMÂNTICOS
+# =========================================================
+
+modelo_semantico = SentenceTransformer('all-MiniLM-L6-v2')
+
+embeddings = modelo_semantico.encode(dados["texto"])
+
+# =========================================================
+# FUNÇÃO DE RECOMENDAÇÃO TF-IDF
+# =========================================================
+
+def recomendar_tfidf(consulta):
+
+    consulta_vetor = vectorizer.transform([consulta])
+
+    similaridade = cosine_similarity(
+        consulta_vetor,
+        matriz_tfidf
+    )
+
+    indice = similaridade.argmax()
+
+    resultado = dados.iloc[indice]
+
+    return {
+        "metodo": "TF-IDF",
+        "titulo": resultado["titulo"],
+        "autor": resultado["autor"],
+        "categoria": resultado["categoria"],
+        "tipo": resultado["tipo"],
+        "resumo": resultado["resumo"]
+    }
+
+# =========================================================
+# FUNÇÃO DE RECOMENDAÇÃO SEMÂNTICA
+# =========================================================
+
+def recomendar_semantico(consulta):
+
+    consulta_embedding = modelo_semantico.encode([consulta])
+
+    similaridade = cosine_similarity(
+        consulta_embedding,
+        embeddings
+    )
+
+    indice = similaridade.argmax()
+
+    resultado = dados.iloc[indice]
+
+    return {
+        "metodo": "IA Semântica",
+        "titulo": resultado["titulo"],
+        "autor": resultado["autor"],
+        "categoria": resultado["categoria"],
+        "tipo": resultado["tipo"],
+        "resumo": resultado["resumo"]
+    }
+
+# =========================================================
+# GERADOR DE REFERÊNCIA ABNT
+# =========================================================
+
+def gerar_abnt(titulo, autor):
+
+    return f"{autor.upper()}. {titulo}. 2026."
+
+# =========================================================
+# ROTA PRINCIPAL
+# =========================================================
+
+@app.route("/")
+
+def home():
+
+    return """
+    <h1>Biblioteca Inteligente IA</h1>
+
+    <p>Use:</p>
+
+    <p>/buscar?q=machine learning</p>
+    """
+
+# =========================================================
+# ROTA DE BUSCA
+# =========================================================
+
+@app.route("/buscar")
+
+def buscar():
+
+    consulta = request.args.get("q")
+
+    if not consulta:
+
+        return jsonify({
+            "erro": "Digite uma pesquisa."
+        })
+
+    # Resultado TF-IDF
+    resultado_tfidf = recomendar_tfidf(consulta)
+
+    # Resultado IA Semântica
+    resultado_semantico = recomendar_semantico(consulta)
+
+    # Referência ABNT
+    referencia = gerar_abnt(
+        resultado_semantico["titulo"],
+        resultado_semantico["autor"]
+    )
+
+    return jsonify({
+
+        "pesquisa": consulta,
+
+        "resultado_tfidf": resultado_tfidf,
+
+        "resultado_semantico": resultado_semantico,
+
+        "referencia_abnt": referencia,
+
+        "etica": {
+            "neutralidade":
+                "O sistema evita priorizar autores específicos.",
+
+            "diversidade":
+                "As recomendações utilizam similaridade textual.",
+
+            "transparencia":
+                "Os conteúdos são recomendados por relevância."
+        }
+    })
+
+# =========================================================
+# EXECUÇÃO
+# =========================================================
+
+if __name__ == "__main__":
+
+    app.run(debug=True)
